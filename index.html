@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>居酒屋テトリス</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: #08080f;
+  color: #fff;
+  font-family: 'Hiragino Kaku Gothic Pro', 'Yu Gothic UI', 'Meiryo', Arial, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+/* ─── HEADER ─── */
+.header {
+  background: linear-gradient(135deg, #1a0533 0%, #0d2b4d 50%, #1a0533 100%);
+  border-bottom: 2px solid #7c3aed;
+  padding: 5px 16px;
+  text-align: center;
+  transition: padding 0.2s;
+}
+.header h1 {
+  font-size: 1.1rem;
+  font-weight: 900;
+  letter-spacing: 3px;
+  background: linear-gradient(90deg, #f97316, #fbbf24, #f97316);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  transition: font-size 0.2s;
+}
+.header-sub { font-size: 0.6rem; opacity: 0.4; margin-top: 1px; transition: all 0.2s; }
+.mode-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 20px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  margin-top: 2px;
+  transition: all 0.2s;
+}
+.mode-badge.normal  { background: rgba(99,102,241,0.3); color: #a5b4fc; border: 1px solid rgba(99,102,241,0.5); }
+.mode-badge.izakaya { background: rgba(249,115,22,0.3); color: #fdba74; border: 1px solid rgba(249,115,22,0.5); }
+
+/* ヘッダー コンパクト（居酒屋モード） */
+.header.compact { padding: 3px 16px; }
+.header.compact h1 { font-size: 0.8rem; letter-spacing: 2px; }
+.header.compact .header-sub { display: none; }
+.header.compact .mode-badge { display: none; }
+
+/* ─── MAIN ─── */
+.main {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px;
+  flex: 1;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+/* ─── BOARD COLUMN ─── */
+.board-col { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+
+/* インフォ行（タイマー調整ボタン＋infoBox＋停止ボタン） */
+.info-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 280px;
+}
+.timer-adj {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.timer-adj-btn {
+  width: 30px; height: 26px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(251,191,36,0.35);
+  background: rgba(251,191,36,0.07);
+  color: #fbbf24;
+  font-size: 0.78rem;
+  cursor: pointer;
+  font-family: inherit;
+  touch-action: none;
+}
+.timer-adj-btn:active { background: rgba(251,191,36,0.25); }
+.timer-pause-icon {
+  width: 34px; height: 56px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(251,191,36,0.35);
+  background: rgba(251,191,36,0.07);
+  color: #fbbf24;
+  font-size: 1.1rem;
+  cursor: pointer;
+  font-family: inherit;
+  touch-action: none;
+  flex-shrink: 0;
+}
+.timer-pause-icon:active { background: rgba(251,191,36,0.25); }
+.timer-pause-icon.paused {
+  border-color: rgba(34,197,94,0.5);
+  background: rgba(34,197,94,0.1);
+  color: #86efac;
+}
+
+/* インフォボックス */
+.info-box {
+  flex: 1;
+  text-align: center;
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: #111120;
+  border: 2px solid #1e1e3a;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.info-label { font-size: 0.55rem; opacity: 0.38; text-transform: uppercase; letter-spacing: 1px; }
+.info-num {
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1.1;
+  color: rgba(255,255,255,0.2);
+  transition: color 0.12s;
+  font-variant-numeric: tabular-nums;
+}
+.info-box.level  .info-num { color: #818cf8; }
+.info-box.active .info-num { color: #fbbf24; }
+.info-box.urgent .info-num { color: #ef4444; animation: timerPulse 0.22s infinite; text-shadow: 0 0 16px #ef4444; }
+.info-box.urgent { border-color: #ef4444; box-shadow: 0 0 18px rgba(239,68,68,0.35); }
+@keyframes timerPulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.09)} }
+
+/* Canvas */
+#gameCanvas {
+  display: block;
+  border: 2px solid rgba(90,90,150,0.4);
+  border-radius: 4px;
+  background: #04040e;
+  touch-action: none;
+}
+
+/* ─── TOUCH PAD ─── */
+.touch-pad { width: 280px; display: flex; flex-direction: column; gap: 5px; }
+.touch-row { display: flex; gap: 5px; }
+.tc {
+  flex: 1; height: 50px;
+  border: 1.5px solid rgba(255,255,255,0.15);
+  border-radius: 10px;
+  background: rgba(255,255,255,0.06);
+  color: white; font-size: 1.3rem; font-weight: 700;
+  cursor: pointer; font-family: inherit;
+  display: flex; align-items: center; justify-content: center;
+  touch-action: none;
+}
+.tc:active, .tc.pressed { background: rgba(255,255,255,0.2); }
+.tc-hard {
+  background: rgba(239,68,68,0.12);
+  border-color: rgba(239,68,68,0.4);
+  color: #ff7070; font-size: 0.75rem;
+  height: 38px;
+}
+.tc-hard:active, .tc-hard.pressed { background: rgba(239,68,68,0.3); }
+.tc-soft { font-size: 0.75rem; color: #aaa; height: 38px; }
+
+/* ─── PANEL ─── */
+.panel { width: 262px; }
+.panel-section { display: flex; flex-direction: column; gap: 9px; }
+
+.card {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.07);
+  border-radius: 10px;
+  padding: 11px;
+}
+.card-title { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.35; margin-bottom: 9px; }
+
+/* NORMAL PANEL */
+.next-wrap { display: flex; align-items: center; justify-content: center; }
+#nextCanvas { border-radius: 4px; background: rgba(0,0,0,0.3); display: block; }
+.stat-row {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 0.82rem; margin-bottom: 5px;
+}
+.stat-row:last-child { margin-bottom: 0; }
+.stat-val { font-weight: 900; font-size: 1.2rem; }
+.stat-val.lines { color: #00CFCF; }
+.stat-val.level { color: #818cf8; }
+
+/* LEVEL セレクター */
+.level-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+  margin-top: 4px;
+}
+.lvl-btn {
+  padding: 7px 2px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(129,140,248,0.25);
+  background: rgba(129,140,248,0.05);
+  color: #818cf8;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.1s;
+  touch-action: none;
+}
+.lvl-btn.active {
+  background: rgba(129,140,248,0.28);
+  border-color: #818cf8;
+  color: #fff;
+  box-shadow: 0 0 8px rgba(129,140,248,0.4);
+}
+.lvl-btn:active { transform: scale(0.92); }
+
+/* ボード状況 */
+.board-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 8px;
+}
+.bstat-item { text-align: center; flex: 1; }
+.bstat-num  { font-size: 2rem; font-weight: 900; line-height: 1; color: #a5b4fc; }
+.bstat-lbl  { font-size: 0.6rem; opacity: 0.45; margin-top: 3px; }
+.bstat-div  { width: 1px; height: 36px; background: rgba(255,255,255,0.1); }
+
+/* IZAKAYA PANEL */
+.stocks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stock-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.stock-num { font-size: 2.7rem; font-weight: 900; line-height: 1; }
+.sn-food  { color: #f97316; }
+.sn-drink { color: #38bdf8; }
+.stock-lbl { font-size: 0.6rem; opacity: 0.42; }
+.stock-add {
+  width: 100%; padding: 8px 4px; border: none; border-radius: 7px;
+  font-size: 0.72rem; font-weight: 700; cursor: pointer;
+  font-family: inherit; transition: all 0.1s;
+}
+.stock-add:active { transform: scale(0.94); }
+.food-add  { background: #f97316; color: white; }
+.drink-add { background: #38bdf8; color: #000; }
+.total-bar {
+  margin-top: 8px; text-align: center; font-size: 0.78rem;
+  padding: 5px; border-radius: 6px; background: rgba(255,255,255,0.04);
+}
+.total-bar span { font-weight: 900; font-size: 1.05rem; }
+
+.pieces-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.piece-btn {
+  padding: 7px 4px 5px; border-radius: 8px;
+  background: rgba(255,255,255,0.04); border: 1.5px solid rgba(255,255,255,0.15);
+  cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  transition: all 0.1s; touch-action: none;
+}
+.piece-btn:active:not(:disabled) { transform: scale(0.93); }
+.piece-btn:hover:not(:disabled)  { filter: brightness(1.3); }
+.piece-btn:disabled { opacity: 0.2; cursor: not-allowed; transform: none; filter: none; }
+.piece-btn.current { animation: btnBlink 0.4s infinite; }
+@keyframes btnBlink { 0%,100%{opacity:1} 50%{opacity:0.55} }
+.piece-btn canvas { display: block; }
+.btn-label { font-size: 0.6rem; opacity: 0.55; line-height: 1; font-weight: 400; }
+.piece-btn.btn-ace   { border-color: #FFD700; background: rgba(255,215,0,0.07); }
+.piece-btn.btn-ace   .ace-star   { font-size: 1.5rem; line-height: 1; }
+.piece-btn.btn-ace   .btn-label  { color: #FFD700; opacity: 0.8; }
+.piece-btn.btn-joker { border-color: #555; }
+.piece-btn.btn-joker .joker-icon { font-size: 1.5rem; line-height: 1; }
+.piece-btn.btn-joker .btn-label  { opacity: 0.5; }
+
+.exc-info { font-size: 0.66rem; opacity: 0.45; line-height: 1.6; margin-bottom: 8px; }
+.exc-open-btn {
+  width: 100%; padding: 8px; border: 1.5px dashed #CFCF00;
+  border-radius: 7px; background: rgba(207,207,0,0.05);
+  color: #CFCF00; font-size: 0.72rem; font-weight: 700;
+  cursor: pointer; font-family: inherit; transition: all 0.1s;
+}
+.exc-open-btn:active:not(:disabled) { transform: scale(0.95); }
+.exc-open-btn:disabled { opacity: 0.22; cursor: not-allowed; }
+.exc-list { margin-top: 6px; font-size: 0.7rem; opacity: 0.55; min-height: 14px; text-align: center; }
+
+.timer-toggle-btn {
+  width: 100%; padding: 8px; border: 1.5px solid rgba(251,191,36,0.4);
+  border-radius: 7px; background: rgba(251,191,36,0.07);
+  color: #fbbf24; font-size: 0.72rem; font-weight: 700;
+  cursor: pointer; font-family: inherit; transition: all 0.12s;
+}
+.timer-toggle-btn:active { transform: scale(0.95); }
+.timer-toggle-btn.paused {
+  border-color: rgba(34,197,94,0.5);
+  background: rgba(34,197,94,0.1);
+  color: #86efac;
+}
+
+.reset-btn {
+  width: 100%; padding: 8px; border: 1px solid rgba(255,80,80,0.32);
+  border-radius: 7px; background: rgba(255,80,80,0.07);
+  color: #ff7070; font-size: 0.72rem; font-weight: 700;
+  cursor: pointer; font-family: inherit; transition: all 0.1s;
+}
+.reset-btn:hover { background: rgba(255,80,80,0.16); }
+
+/* ─── MESSAGE ─── */
+#msgOverlay {
+  position: fixed; top: 38%; left: 50%;
+  transform: translate(-50%, -50%) scale(0);
+  z-index: 200; pointer-events: none; text-align: center;
+}
+#msgOverlay.show { transform: translate(-50%, -50%) scale(1); animation: msgPop 0.18s ease; }
+@keyframes msgPop {
+  0%  { transform: translate(-50%,-50%) scale(0.3) rotate(-5deg); }
+  65% { transform: translate(-50%,-50%) scale(1.12) rotate(2deg); }
+  100%{ transform: translate(-50%,-50%) scale(1); }
+}
+.msg-inner { background: rgba(0,0,0,0.93); border-radius: 12px; padding: 14px 28px; border: 3px solid #ef4444; }
+.msg-text { font-size: 2.4rem; font-weight: 900; letter-spacing: 2px; color: #ef4444; text-shadow: 0 0 20px #ef4444; }
+.msg-who  { font-size: 0.82rem; opacity: 0.6; margin-top: 3px; color: white; }
+
+/* ─── GAME OVER OVERLAY ─── */
+#gameOverOverlay {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,0.9); z-index: 400;
+  align-items: center; justify-content: center; flex-direction: column;
+  text-align: center; padding: 20px;
+}
+#gameOverOverlay.show { display: flex; }
+.go-text {
+  font-size: 4rem; font-weight: 900; color: #ef4444;
+  text-shadow: 0 0 40px #ef4444, 0 0 80px #ff0000;
+  animation: goPulse 0.9s infinite; letter-spacing: 3px;
+}
+@keyframes goPulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.05)} }
+.go-sub { font-size: 0.95rem; margin-top: 6px; opacity: 0.65; }
+.go-stats { margin: 12px 0 2px; font-size: 1.05rem; opacity: 0.85; }
+.go-stats span { font-weight: 900; font-size: 1.4rem; color: #fbbf24; }
+.go-btn {
+  margin-top: 14px; padding: 13px 28px;
+  border-radius: 10px; font-size: 1rem; font-weight: 700;
+  cursor: pointer; font-family: inherit; transition: all 0.12s;
+  width: 100%; max-width: 300px; display: block;
+}
+.go-btn-izakaya {
+  border: 2px solid #f97316; background: rgba(249,115,22,0.15); color: #fdba74; font-size: 1.05rem;
+}
+.go-btn-izakaya:hover { background: rgba(249,115,22,0.3); }
+.go-btn-retry {
+  border: 2px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.05); color: #aaa;
+  font-size: 0.85rem; margin-top: 8px;
+}
+.go-btn-retry:hover { background: rgba(255,255,255,0.12); }
+
+/* ─── CONFETTI ─── */
+.confetti-piece {
+  position: fixed; animation: cfFall linear forwards; z-index: 399; pointer-events: none;
+}
+@keyframes cfFall {
+  0%  { transform: translateY(-10px) rotate(0deg); opacity: 1; }
+  100%{ transform: translateY(105vh) rotate(760deg); opacity: 0; }
+}
+
+/* ─── ACE MODAL ─── */
+.backdrop {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,0.55); z-index: 280;
+}
+.backdrop.show { display: block; }
+#aceModal {
+  display: none; position: fixed; top: 50%; left: 50%;
+  transform: translate(-50%,-50%);
+  background: #0e0e1e; border: 3px solid #FFD700;
+  border-radius: 14px; padding: 20px; z-index: 290;
+  text-align: center; box-shadow: 0 0 60px rgba(255,215,0,0.3); width: 290px;
+}
+#aceModal.show { display: block; }
+#aceModal h3 { color: #FFD700; margin-bottom: 14px; font-size: 1.05rem; }
+.ace-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.ace-btn {
+  padding: 8px 4px; border-radius: 7px;
+  background: rgba(255,255,255,0.04); border: 1.5px solid rgba(255,255,255,0.2);
+  cursor: pointer; font-family: inherit; transition: all 0.1s;
+  display: flex; align-items: center; justify-content: center;
+}
+.ace-btn:hover { filter: brightness(1.35); transform: scale(1.06); }
+</style>
+</head>
+<body>
+
+<div class="header" id="mainHeader">
+  <h1>🍶 居酒屋テトリス</h1>
+  <p class="header-sub">うじとうえだ × 手動ドロー形式</p>
+  <div class="mode-badge normal" id="modeBadge">NORMAL TETRIS</div>
+</div>
+
+<div class="main">
+
+  <!-- 盤面 -->
+  <div class="board-col">
+    <div class="info-row">
+      <div class="timer-adj" id="timerAdj" style="display:none">
+        <button class="timer-adj-btn" id="timerUp"   ontouchstart="event.preventDefault();adjustTimer(1)"  onmousedown="adjustTimer(1)">▲</button>
+        <button class="timer-adj-btn" id="timerDown" ontouchstart="event.preventDefault();adjustTimer(-1)" onmousedown="adjustTimer(-1)">▼</button>
+      </div>
+      <div class="info-box level" id="infoBox">
+        <div class="info-label" id="infoLabel">LEVEL</div>
+        <div class="info-num"   id="infoNum">1</div>
+      </div>
+      <button class="timer-pause-icon" id="timerPauseIcon" style="display:none" ontouchstart="event.preventDefault();toggleTimer()" onclick="toggleTimer()">⏸</button>
+    </div>
+    <canvas id="gameCanvas" width="280" height="560"></canvas>
+    <div class="touch-pad">
+      <div class="touch-row">
+        <button class="tc" id="tcLeft">◀</button>
+        <button class="tc" id="tcRotate">↻</button>
+        <button class="tc" id="tcRight">▶</button>
+      </div>
+      <div class="touch-row">
+        <button class="tc tc-soft" id="tcSoft">▼ ソフト</button>
+        <button class="tc tc-hard" id="tcHard">⬇⬇ 即落下</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- パネル -->
+  <div class="panel">
+
+    <!-- ノーマルモード -->
+    <div class="panel-section" id="panelNormal">
+      <div class="card">
+        <div class="card-title">NEXT</div>
+        <div class="next-wrap">
+          <canvas id="nextCanvas" width="80" height="64"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">STATS</div>
+        <div class="stat-row"><span>LINES</span><span class="stat-val lines" id="statLines">0</span></div>
+        <div class="stat-row"><span>LEVEL</span><span class="stat-val level" id="statLevel">1</span></div>
+      </div>
+      <div class="card">
+        <div class="card-title">⚡ スピード (1=遅い / 10=速い)</div>
+        <div class="level-grid" id="levelGrid"></div>
+      </div>
+    </div>
+
+    <!-- 居酒屋モード -->
+    <div class="panel-section" id="panelIzakaya" style="display:none">
+      <div class="card">
+        <div class="card-title">📊 ボード状況</div>
+        <div class="board-stats">
+          <div class="bstat-item">
+            <div class="bstat-num" id="izaLines">0</div>
+            <div class="bstat-lbl">消去ライン</div>
+          </div>
+          <div class="bstat-div"></div>
+          <div class="bstat-item">
+            <div class="bstat-num" id="izaHeight">0</div>
+            <div class="bstat-lbl">現在の段数</div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">🍺 飲食ストック</div>
+        <div class="stocks">
+          <div class="stock-item">
+            <div class="stock-num sn-food" id="foodCount">0</div>
+            <div class="stock-lbl">🍽 完食</div>
+            <button class="stock-add food-add" onclick="addStock('food')">＋1品完食</button>
+          </div>
+          <div class="stock-item">
+            <div class="stock-num sn-drink" id="drinkCount">0</div>
+            <div class="stock-lbl">🍺 完飲</div>
+            <button class="stock-add drink-add" onclick="addStock('drink')">＋1杯完飲</button>
+          </div>
+        </div>
+        <div class="total-bar">合計：<span id="totalStockNum">0</span></div>
+      </div>
+      <div class="card">
+        <div class="card-title">🎴 引いたカードを選択</div>
+        <div class="pieces-grid" id="piecesGrid"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">🚫 カード除外戦略</div>
+        <div class="exc-info">ストック1つを消費して、山札からカード1枚を物理的に除外します。画面上のカード選択肢は変わりません。</div>
+        <button class="exc-open-btn" id="excOpenBtn" disabled onclick="useExclusion()">
+          カードを除外する（ストック×1）
+        </button>
+        <div class="exc-list" id="excList"></div>
+      </div>
+      <div class="card">
+        <button class="reset-btn" onclick="confirmReset()">🔄 ノーマルテトリスに戻る</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- メッセージ（ミス） -->
+<div id="msgOverlay">
+  <div class="msg-inner">
+    <div class="msg-text" id="msgText"></div>
+    <div class="msg-who"  id="msgWho"></div>
+  </div>
+</div>
+
+<!-- ゲームオーバー -->
+<div id="gameOverOverlay">
+  <div class="go-text">GAME OVER</div>
+
+  <!-- ノーマルのゲームオーバー -->
+  <div id="goNormalContent">
+    <canvas id="goCanvas" width="100" height="200" style="border:1px solid rgba(255,255,255,0.15);border-radius:4px;background:#04040e;margin-bottom:10px;"></canvas>
+    <div class="go-stats">クリア: <span id="goLines">0</span> ライン</div>
+    <div class="go-sub">この盤面で居酒屋テトリスを始めましょう！</div>
+    <button class="go-btn go-btn-izakaya" onclick="startIzakayaMode()">
+      🍶 居酒屋テトリス スタート！
+    </button>
+    <button class="go-btn go-btn-retry" onclick="restartNormalGame()">
+      🔄 ノーマルテトリスをやり直す
+    </button>
+  </div>
+
+  <!-- 居酒屋のゲームオーバー -->
+  <div id="goIzakayaContent" style="display:none">
+    <div class="go-sub">盤面がいっぱいになりました</div>
+    <button class="go-btn go-btn-izakaya" onclick="restartNormalGame()">
+      🔄 ノーマルテトリスからやり直す
+    </button>
+  </div>
+</div>
+
+<!-- カスタム確認ダイアログ -->
+<div id="confirmOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:500;align-items:center;justify-content:center;">
+  <div style="background:#0e0e1e;border:2px solid rgba(255,80,80,0.45);border-radius:14px;padding:24px 20px;text-align:center;max-width:270px;width:90%;">
+    <div style="font-size:0.95rem;margin-bottom:6px;font-weight:700;">ノーマルテトリスに戻りますか？</div>
+    <div style="font-size:0.72rem;opacity:0.55;margin-bottom:18px;line-height:1.5;">現在の盤面とストックはリセットされます。</div>
+    <div style="display:flex;gap:10px;justify-content:center;">
+      <button onclick="confirmYes()" style="flex:1;padding:11px 0;border-radius:8px;border:2px solid rgba(255,80,80,0.45);background:rgba(255,80,80,0.15);color:#ff7070;font-size:0.9rem;font-weight:700;cursor:pointer;font-family:inherit;">はい</button>
+      <button onclick="confirmNo()"  style="flex:1;padding:11px 0;border-radius:8px;border:2px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.06);color:#aaa;font-size:0.9rem;font-weight:700;cursor:pointer;font-family:inherit;">いいえ</button>
+    </div>
+  </div>
+</div>
+
+<!-- ACE モーダル -->
+<div class="backdrop" id="aceBackdrop" onclick="closeAceModal()"></div>
+<div id="aceModal">
+  <h3>🃏 ACE ― 好きなブロックを選べ！</h3>
+  <div class="ace-grid" id="aceGrid"></div>
+</div>
+
+<script>
+// ============================================================
+//  CONSTANTS
+// ============================================================
+const BW = 10;
+let   BH = 20;
+const CS = 28;
+
+// 10段階スピード (ms)  1=遅い … 10=速い
+const LEVEL_SPEEDS = [900, 750, 600, 480, 360, 260, 180, 110, 65, 35];
+
+const TMINOS = {
+  I: { color:'#00CFCF', shapes:[
+    [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+    [[0,0,1,0],[0,0,1,0],[0,0,1,0],[0,0,1,0]],
+    [[0,0,0,0],[0,0,0,0],[1,1,1,1],[0,0,0,0]],
+    [[0,1,0,0],[0,1,0,0],[0,1,0,0],[0,1,0,0]],
+  ]},
+  O: { color:'#CFCF00', shapes:[ [[1,1],[1,1]] ]},
+  T: { color:'#b366ff', shapes:[
+    [[0,1,0],[1,1,1],[0,0,0]],
+    [[0,1,0],[0,1,1],[0,1,0]],
+    [[0,0,0],[1,1,1],[0,1,0]],
+    [[0,1,0],[1,1,0],[0,1,0]],
+  ]},
+  S: { color:'#00CF00', shapes:[
+    [[0,1,1],[1,1,0],[0,0,0]],
+    [[0,1,0],[0,1,1],[0,0,1]],
+    [[0,0,0],[0,1,1],[1,1,0]],
+    [[1,0,0],[1,1,0],[0,1,0]],
+  ]},
+  Z: { color:'#ff5555', shapes:[
+    [[1,1,0],[0,1,1],[0,0,0]],
+    [[0,0,1],[0,1,1],[0,1,0]],
+    [[0,0,0],[1,1,0],[0,1,1]],
+    [[0,1,0],[1,1,0],[1,0,0]],
+  ]},
+  J: { color:'#6677ff', shapes:[
+    [[1,0,0],[1,1,1],[0,0,0]],
+    [[0,1,1],[0,1,0],[0,1,0]],
+    [[0,0,0],[1,1,1],[0,0,1]],
+    [[0,1,0],[0,1,0],[1,1,0]],
+  ]},
+  L: { color:'#f0a030', shapes:[
+    [[0,0,1],[1,1,1],[0,0,0]],
+    [[0,1,0],[0,1,0],[0,1,1]],
+    [[0,0,0],[1,1,1],[1,0,0]],
+    [[1,1,0],[0,1,0],[0,1,0]],
+  ]},
+};
+const PKEYS = ['I','O','T','S','Z','J','L'];
+
+const MISS_MSGS = [
+  ['何やってんの？',   '— 上田'],
+  ['クソやお前！',     '— 氏原'],
+  ['やばすぎるやろ！', '— 上田'],
+  ['ちゃんとせえよ！', '— 氏原'],
+  ['何しとんねん！',   '— 上田'],
+];
+
+// ============================================================
+//  STATE
+// ============================================================
+let board       = [];
+let piece       = null;
+let phase       = 'idle';
+let rafId       = null;
+let lastGravity = 0;
+let gameMode    = 'normal';
+
+// ノーマルモード
+let bag         = [];
+let nextType    = null;
+let normalLines = 0;
+let normalLevel = 1;     // 選択中のレベル (1-10)
+let gravityMs   = LEVEL_SPEEDS[0];  // 現在の落下速度
+
+// 居酒屋モード
+let foodStock    = 0;
+let drinkStock   = 0;
+let excludeCount = 0;
+let timerInt     = null;
+let timeLeft     = 3;
+let timerDefault = 3;   // ↑↓で変更できるデフォルト秒数
+let timerPaused  = false;
+let izaLines     = 0;   // 居酒屋モードの消去ライン数
+let boardSnapshot = null; // 1手戻し用スナップショット
+
+const canvas = document.getElementById('gameCanvas');
+const ctx    = canvas.getContext('2d');
+
+// ============================================================
+//  LEVEL SELECTOR（ノーマルモード）
+// ============================================================
+function buildLevelButtons() {
+  const grid = document.getElementById('levelGrid');
+  grid.innerHTML = '';
+  for (let i = 1; i <= 10; i++) {
+    const btn = document.createElement('button');
+    btn.className = 'lvl-btn' + (i === normalLevel ? ' active' : '');
+    btn.textContent = i;
+    btn.dataset.lv = i;
+    btn.addEventListener('touchstart', e => { e.preventDefault(); setLevel(i); }, {passive:false});
+    btn.addEventListener('mousedown', () => setLevel(i));
+    grid.appendChild(btn);
+  }
+}
+
+function setLevel(n) {
+  normalLevel = n;
+  gravityMs   = LEVEL_SPEEDS[n - 1];
+  // ボタンのハイライト更新
+  document.querySelectorAll('.lvl-btn').forEach(b => {
+    b.classList.toggle('active', parseInt(b.dataset.lv) === n);
+  });
+  updateNormalStats();
+}
+
+// ============================================================
+//  NORMAL MODE
+// ============================================================
+function initNormalGame() {
+  BH           = 20;
+  canvas.height = BH * CS;
+  board        = Array.from({length:BH}, () => new Array(BW).fill(null));
+  piece        = null;
+  bag          = [];
+  nextType     = null;
+  normalLines  = 0;
+  normalLevel  = 1;
+  gravityMs    = LEVEL_SPEEDS[0];
+  phase        = 'idle';
+  excludeCount = 0;
+  gameMode     = 'normal';
+
+  stopRaf();
+  clearTimer();
+  setModeUI('normal');
+  buildLevelButtons();
+  updateNormalStats();
+
+  nextType = drawFromBag();
+  renderNextPreview();
+  rafId = requestAnimationFrame(gameLoop);
+  autoSpawn();
+}
+
+function restartNormalGame() {
+  document.getElementById('gameOverOverlay').classList.remove('show');
+  initNormalGame();
+}
+
+// ============================================================
+//  IZAKAYA MODE
+// ============================================================
+function startIzakayaMode() {
+  document.getElementById('gameOverOverlay').classList.remove('show');
+
+  // 盤面を上に9行拡張して自由空間を確保
+  const extraRows = 9;
+  for (let i = 0; i < extraRows; i++) {
+    board.unshift(new Array(BW).fill(null));
+  }
+  BH            = 20 + extraRows;  // 29行
+  canvas.height = BH * CS;         // 812px
+
+  piece        = null;
+  phase        = 'idle';
+  gameMode     = 'izakaya';
+  gravityMs    = LEVEL_SPEEDS[1];  // 居酒屋モードはレベル2固定（750ms）
+  foodStock    = 0;
+  drinkStock   = 0;
+  excludeCount = 0;
+  izaLines     = 0;
+
+  stopRaf();
+  clearTimer();
+  setModeUI('izakaya');
+  buildPieceButtons();
+  updateUI();
+  rafId = requestAnimationFrame(gameLoop);
+  render();
+}
+
+function confirmReset() {
+  document.getElementById('confirmOverlay').style.display = 'flex';
+}
+function confirmYes() {
+  document.getElementById('confirmOverlay').style.display = 'none';
+  initNormalGame();
+}
+function confirmNo() {
+  document.getElementById('confirmOverlay').style.display = 'none';
+}
+
+// ============================================================
+//  MODE UI
+// ============================================================
+function setModeUI(mode) {
+  const isNormal = mode === 'normal';
+  document.getElementById('panelNormal').style.display  = isNormal ? 'flex' : 'none';
+  document.getElementById('panelIzakaya').style.display = isNormal ? 'none' : 'flex';
+  const badge = document.getElementById('modeBadge');
+  badge.textContent = isNormal ? 'NORMAL TETRIS' : '居酒屋テトリス';
+  badge.className   = 'mode-badge ' + (isNormal ? 'normal' : 'izakaya');
+  // ヘッダーのコンパクト切り替え
+  const header = document.getElementById('mainHeader');
+  header.classList.toggle('compact', !isNormal);
+  // タイマーコントロールの表示切替
+  const adjDisp = isNormal ? 'none' : 'flex';
+  document.getElementById('timerAdj').style.display      = adjDisp;
+  document.getElementById('timerPauseIcon').style.display = isNormal ? 'none' : 'flex';
+  document.getElementById('timerPauseIcon').style.alignItems    = 'center';
+  document.getElementById('timerPauseIcon').style.justifyContent = 'center';
+}
+
+// ============================================================
+//  7-BAG
+// ============================================================
+function drawFromBag() {
+  if (bag.length === 0) bag = [...PKEYS].sort(() => Math.random() - 0.5);
+  return bag.pop();
+}
+
+function autoSpawn() {
+  if (gameMode !== 'normal') return;
+  const type = nextType;
+  nextType = drawFromBag();
+  renderNextPreview();
+  spawnPiece(type);
+}
+
+// ============================================================
+//  GAME LOOP
+// ============================================================
+function gameLoop(ts) {
+  rafId = requestAnimationFrame(gameLoop);
+  if (phase === 'placing' && piece) {
+    if (timerPaused) { lastGravity = ts; return; } // 停止中は重力もスキップ
+    if (ts - lastGravity >= gravityMs) {
+      lastGravity = ts;
+      if (valid(piece.type, piece.rot, piece.x, piece.y + 1)) {
+        piece.y++;
+        render();
+      } else {
+        lockPiece();
+      }
+    }
+  }
+}
+
+function stopRaf() {
+  if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+}
+
+// ============================================================
+//  RENDER
+// ============================================================
+function render() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#04040e';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = 'rgba(70,70,120,0.12)';
+  ctx.lineWidth = 0.5;
+  for (let r = 0; r <= BH; r++) {
+    ctx.beginPath(); ctx.moveTo(0,r*CS); ctx.lineTo(BW*CS,r*CS); ctx.stroke();
+  }
+  for (let c = 0; c <= BW; c++) {
+    ctx.beginPath(); ctx.moveTo(c*CS,0); ctx.lineTo(c*CS,BH*CS); ctx.stroke();
+  }
+
+  for (let r = 0; r < BH; r++)
+    for (let c = 0; c < BW; c++)
+      if (board[r][c]) drawCell(c, r, board[r][c], 1.0);
+
+  if (piece) {
+    const gy = ghostY();
+    if (gy !== piece.y) drawPiece(piece.type, piece.rot, piece.x, gy, 0.14);
+    drawPiece(piece.type, piece.rot, piece.x, piece.y, 1.0);
+  }
+}
+
+function drawCell(col, row, color, alpha) {
+  const x = col*CS, y = row*CS;
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.fillRect(x+1,y+1,CS-2,CS-2);
+  ctx.fillStyle = 'rgba(255,255,255,0.24)';
+  ctx.fillRect(x+1,y+1,CS-2,3);
+  ctx.fillRect(x+1,y+1,3,CS-2);
+  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  ctx.fillRect(x+1,y+CS-4,CS-2,3);
+  ctx.fillRect(x+CS-4,y+1,3,CS-2);
+  ctx.globalAlpha = 1;
+}
+
+function drawPiece(type, rot, ox, oy, alpha) {
+  const shape = getShape(type, rot);
+  const color = TMINOS[type].color;
+  for (let r = 0; r < shape.length; r++)
+    for (let c = 0; c < shape[r].length; c++)
+      if (shape[r][c]) {
+        const row=oy+r, col=ox+c;
+        if (row>=0&&row<BH&&col>=0&&col<BW) drawCell(col,row,color,alpha);
+      }
+}
+
+// ============================================================
+//  PIECE HELPERS
+// ============================================================
+function getShape(type, rot) {
+  const t = TMINOS[type];
+  return t.shapes[rot % t.shapes.length];
+}
+
+function valid(type, rot, x, y) {
+  const shape = getShape(type, rot);
+  for (let r = 0; r < shape.length; r++)
+    for (let c = 0; c < shape[r].length; c++) {
+      if (!shape[r][c]) continue;
+      const nr=y+r, nc=x+c;
+      if (nc<0||nc>=BW||nr>=BH) return false;
+      if (nr>=0&&board[nr][nc]) return false;
+    }
+  return true;
+}
+
+function ghostY() {
+  let y = piece.y;
+  while (valid(piece.type, piece.rot, piece.x, y+1)) y++;
+  return y;
+}
+
+// ============================================================
+//  SPAWN
+// ============================================================
+function spawnPiece(type) {
+  const shape = getShape(type, 0);
+  const sx = Math.floor((BW - shape[0].length) / 2);
+  piece = { type, rot:0, x:sx, y:0 };
+
+  if (!valid(type, 0, sx, 0)) {
+    piece = null;
+    triggerGameOver();
+    return;
+  }
+
+  phase = 'placing';
+  lastGravity = performance.now();
+  if (gameMode === 'izakaya') {
+    startTimer();
+    highlightBtn(type);
+  }
+  render();
+}
+
+// ============================================================
+//  CONTROLS
+// ============================================================
+function movePiece(dx, dy) {
+  if (!piece || phase !== 'placing') return;
+  if (valid(piece.type, piece.rot, piece.x+dx, piece.y+dy)) {
+    piece.x+=dx; piece.y+=dy; render();
+  }
+}
+
+function rotatePiece() {
+  if (!piece || phase !== 'placing') return;
+  const nr = (piece.rot+1) % TMINOS[piece.type].shapes.length;
+  if (valid(piece.type, nr, piece.x, piece.y)) { piece.rot=nr; render(); return; }
+  for (const dx of [1,-1,2,-2])
+    if (valid(piece.type, nr, piece.x+dx, piece.y)) { piece.rot=nr; piece.x+=dx; render(); return; }
+}
+
+function hardDrop() {
+  if (!piece || phase !== 'placing') return;
+  piece.y = ghostY();
+  lockPiece();
+}
+
+function softDrop() {
+  if (!piece || phase !== 'placing') return;
+  if (valid(piece.type, piece.rot, piece.x, piece.y+1)) { piece.y++; render(); }
+  else lockPiece();
+}
+
+// ============================================================
+//  LOCK
+// ============================================================
+function lockPiece() {
+  if (!piece) return;
+  clearTimer();
+  phase = 'locking';
+
+  const shape = getShape(piece.type, piece.rot);
+  const color = TMINOS[piece.type].color;
+  for (let r = 0; r < shape.length; r++)
+    for (let c = 0; c < shape[r].length; c++)
+      if (shape[r][c]) {
+        const nr=piece.y+r, nc=piece.x+c;
+        if (nr>=0&&nr<BH&&nc>=0&&nc<BW) board[nr][nc] = color;
+      }
+
+  piece = null;
+  clearBtnHighlight();
+
+  const cleared = checkLines();
+  if (cleared > 0) {
+    launchConfetti();
+    if (gameMode === 'normal') {
+      normalLines += cleared;
+      updateNormalStats();
+    } else {
+      izaLines += cleared;
+    }
+  }
+
+  phase = 'idle';
+  if (gameMode === 'izakaya') ensureTopBuffer();
+  render();
+
+  if (gameMode === 'normal') autoSpawn();
+  else updateUI();
+}
+
+// 居酒屋モード：上部に常に6段の空きを確保する
+function ensureTopBuffer() {
+  const BUFFER = 6;
+  let firstOccupied = BH;
+  for (let r = 0; r < BH; r++) {
+    if (board[r] && board[r].some(c => c !== null)) {
+      firstOccupied = r;
+      break;
+    }
+  }
+  const missing = BUFFER - firstOccupied;
+  if (missing > 0) {
+    for (let i = 0; i < missing; i++) {
+      board.unshift(new Array(BW).fill(null));
+    }
+    BH += missing;
+    canvas.height = BH * CS;
+  }
+}
+
+// ============================================================
+//  LINE CHECK
+// ============================================================
+function checkLines() {
+  let n = 0;
+  for (let r = BH-1; r >= 0; r--) {
+    if (board[r].every(c => c !== null)) {
+      board.splice(r,1);
+      board.unshift(new Array(BW).fill(null));
+      n++; r++;
+    }
+  }
+  return n;
+}
+
+// ============================================================
+//  FORCE DROP（居酒屋: タイムアウト）
+// ============================================================
+function forceDrop() {
+  if (!piece || phase !== 'placing') return;
+  clearTimer();
+  phase = 'locking';
+  piece.y = ghostY();
+  render();
+  lockPiece();
+}
+
+// ============================================================
+//  GAME OVER
+// ============================================================
+function triggerGameOver() {
+  clearTimer();
+  stopRaf();
+  phase = 'gameover';
+  render();
+
+  const goNorm  = document.getElementById('goNormalContent');
+  const goIzaka = document.getElementById('goIzakayaContent');
+  if (gameMode === 'normal') {
+    document.getElementById('goLines').textContent = normalLines;
+    drawGoCanvas();
+    goNorm.style.display  = 'block';
+    goIzaka.style.display = 'none';
+  } else {
+    goNorm.style.display  = 'none';
+    goIzaka.style.display = 'block';
+  }
+  document.getElementById('gameOverOverlay').classList.add('show');
+}
+
+function drawGoCanvas() {
+  const cv = document.getElementById('goCanvas');
+  if (!cv) return;
+  const c  = cv.getContext('2d');
+  const cs = 10; // 1セル = 10px（100×200で20行表示）
+  c.fillStyle = '#04040e';
+  c.fillRect(0, 0, cv.width, cv.height);
+  // グリッド線
+  c.strokeStyle = 'rgba(70,70,120,0.25)';
+  c.lineWidth = 0.5;
+  for (let r = 0; r <= 20; r++) {
+    c.beginPath(); c.moveTo(0, r*cs); c.lineTo(BW*cs, r*cs); c.stroke();
+  }
+  for (let col = 0; col <= BW; col++) {
+    c.beginPath(); c.moveTo(col*cs, 0); c.lineTo(col*cs, 20*cs); c.stroke();
+  }
+  // ブロック描画（上20行のみ）
+  for (let r = 0; r < 20; r++) {
+    for (let col = 0; col < BW; col++) {
+      if (board[r] && board[r][col]) {
+        c.fillStyle = board[r][col];
+        c.fillRect(col*cs+1, r*cs+1, cs-2, cs-2);
+        c.fillStyle = 'rgba(255,255,255,0.22)';
+        c.fillRect(col*cs+1, r*cs+1, cs-2, 2);
+        c.fillRect(col*cs+1, r*cs+1, 2, cs-2);
+      }
+    }
+  }
+}
+
+// ============================================================
+//  TIMER（居酒屋の3秒ルール）
+// ============================================================
+function startTimer() {
+  clearTimer();
+  timerPaused = false;
+  timeLeft = timerDefault;
+  renderInfoBox();
+  updateTimerBtn();
+  timerInt = setInterval(() => {
+    timeLeft = Math.round((timeLeft-0.1)*10)/10;
+    renderInfoBox();
+    if (timeLeft <= 0) forceDrop();
+  }, 100);
+}
+
+function clearTimer() {
+  if (timerInt) { clearInterval(timerInt); timerInt=null; }
+  timerPaused = false;
+  timeLeft = timerDefault;
+  renderInfoBox();
+  updateTimerBtn();
+}
+
+function adjustTimer(delta) {
+  timerDefault = Math.max(1, Math.min(30, timerDefault + delta));
+  // 配置中なら残り時間も即反映
+  if (phase === 'placing') {
+    timeLeft = Math.max(0.1, timeLeft + delta);
+  } else {
+    timeLeft = timerDefault;
+  }
+  renderInfoBox();
+}
+
+function toggleTimer() {
+  if (phase !== 'placing') return;
+  if (timerPaused) {
+    // 再開
+    timerPaused = false;
+    timerInt = setInterval(() => {
+      timeLeft = Math.round((timeLeft-0.1)*10)/10;
+      renderInfoBox();
+      if (timeLeft <= 0) forceDrop();
+    }, 100);
+  } else {
+    // 停止
+    timerPaused = true;
+    if (timerInt) { clearInterval(timerInt); timerInt=null; }
+  }
+  updateTimerBtn();
+  renderInfoBox();
+}
+
+function updateTimerBtn() {
+  const btn = document.getElementById('timerPauseIcon');
+  if (!btn) return;
+  btn.textContent = timerPaused ? '▶' : '⏸';
+  btn.classList.toggle('paused', timerPaused);
+}
+
+// ============================================================
+//  INFO BOX
+// ============================================================
+function renderInfoBox() {
+  const box   = document.getElementById('infoBox');
+  const label = document.getElementById('infoLabel');
+  const num   = document.getElementById('infoNum');
+
+  if (gameMode === 'normal') {
+    label.textContent = 'LEVEL';
+    num.textContent   = normalLevel;
+    box.className     = 'info-box level';
+  } else {
+    if (phase !== 'placing') {
+      label.textContent = '⏱ 設定時間（秒）';
+      num.textContent   = timerDefault.toFixed(0);
+      box.className     = 'info-box level';
+    } else if (timerPaused) {
+      label.textContent = '⏸ 停止中';
+      num.textContent   = timeLeft.toFixed(1);
+      box.className     = 'info-box level';
+    } else {
+      const t = Math.max(0, timeLeft);
+      label.textContent = '⏱ 残り時間';
+      num.textContent   = t.toFixed(1);
+      box.className     = 'info-box ' + (t<=1 ? 'urgent' : 'active');
+    }
+  }
+}
+
+// ============================================================
+//  NORMAL STATS
+// ============================================================
+function updateNormalStats() {
+  document.getElementById('statLines').textContent = normalLines;
+  document.getElementById('statLevel').textContent = normalLevel;
+  renderInfoBox();
+}
+
+function renderNextPreview() {
+  if (!nextType) return;
+  const cv   = document.getElementById('nextCanvas');
+  const ctx2 = cv.getContext('2d');
+  ctx2.clearRect(0,0,cv.width,cv.height);
+  ctx2.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx2.fillRect(0,0,cv.width,cv.height);
+  drawMiniPiece(cv, nextType);
+}
+
+// ============================================================
+//  STOCK（居酒屋）
+// ============================================================
+function addStock(type) {
+  if (type==='food') foodStock++; else drinkStock++;
+  updateUI();
+}
+function consumeStock(n) {
+  for (let i=0;i<n;i++) {
+    if (foodStock>0) foodStock--;
+    else if (drinkStock>0) drinkStock--;
+  }
+  updateUI();
+}
+function total() { return foodStock+drinkStock; }
+
+function useExclusion() {
+  if (total()<1||phase!=='idle') return;
+  consumeStock(1);
+  excludeCount++;
+  updateUI();
+}
+
+function calcStackHeight() {
+  for (let r = 0; r < BH; r++) {
+    if (board[r] && board[r].some(c => c !== null)) return BH - r;
+  }
+  return 0;
+}
+
+function updateUI() {
+  if (gameMode!=='izakaya') return;
+  document.getElementById('foodCount').textContent     = foodStock;
+  document.getElementById('drinkCount').textContent    = drinkStock;
+  document.getElementById('totalStockNum').textContent = total();
+  document.getElementById('izaLines').textContent  = izaLines;
+  document.getElementById('izaHeight').textContent = calcStackHeight();
+  const canPick = total()>0 && phase==='idle';
+  document.querySelectorAll('.piece-btn').forEach(b => { b.disabled = !canPick; });
+  document.getElementById('excOpenBtn').disabled = !(total()>=1 && phase==='idle');
+  document.getElementById('excList').textContent = excludeCount>0 ? `除外済: ${excludeCount}枚` : '';
+}
+
+function highlightBtn(type) {
+  document.querySelectorAll('.piece-btn').forEach(b =>
+    b.classList.toggle('current', b.dataset.piece===type)
+  );
+}
+function clearBtnHighlight() {
+  document.querySelectorAll('.piece-btn').forEach(b => b.classList.remove('current'));
+}
+
+// ============================================================
+//  PIECE BUTTONS
+// ============================================================
+function buildPieceButtons() {
+  const grid = document.getElementById('piecesGrid');
+  grid.innerHTML = '';
+  PKEYS.forEach(key => {
+    const btn = document.createElement('button');
+    btn.className='piece-btn'; btn.dataset.piece=key; btn.disabled=true;
+    btn.onclick=()=>selectPiece(key);
+    const cv=document.createElement('canvas'); cv.width=60; cv.height=36;
+    drawMiniPiece(cv,key);
+    btn.appendChild(cv);
+    const lbl=document.createElement('span'); lbl.className='btn-label'; lbl.textContent=key;
+    btn.appendChild(lbl);
+    grid.appendChild(btn);
+  });
+  const aceBtn=document.createElement('button');
+  aceBtn.className='piece-btn btn-ace'; aceBtn.dataset.piece='ACE'; aceBtn.disabled=true;
+  aceBtn.onclick=()=>selectPiece('ACE');
+  aceBtn.innerHTML='<span class="ace-star">★</span><span class="btn-label" style="color:#FFD700;opacity:0.8">ACE</span>';
+  grid.appendChild(aceBtn);
+  const jkBtn=document.createElement('button');
+  jkBtn.className='piece-btn btn-joker'; jkBtn.dataset.piece='JOKER'; jkBtn.disabled=true;
+  jkBtn.onclick=()=>selectPiece('JOKER');
+  jkBtn.innerHTML='<span class="joker-icon">🃏</span><span class="btn-label">JOKER</span>';
+  grid.appendChild(jkBtn);
+}
+
+function drawMiniPiece(cv, type) {
+  const ctx2=cv.getContext('2d'), shape=TMINOS[type].shapes[0], color=TMINOS[type].color;
+  let minR=99,maxR=0,minC=99,maxC=0;
+  for (let r=0;r<shape.length;r++)
+    for (let c=0;c<shape[r].length;c++)
+      if (shape[r][c]) { minR=Math.min(minR,r);maxR=Math.max(maxR,r);minC=Math.min(minC,c);maxC=Math.max(maxC,c); }
+  const w=maxC-minC+1,h=maxR-minR+1;
+  const cs2=Math.min(Math.floor((cv.width-4)/w),Math.floor((cv.height-4)/h),16);
+  const offX=Math.floor((cv.width-w*cs2)/2), offY=Math.floor((cv.height-h*cs2)/2);
+  ctx2.clearRect(0,0,cv.width,cv.height);
+  for (let r=0;r<shape.length;r++)
+    for (let c=0;c<shape[r].length;c++)
+      if (shape[r][c]) {
+        const x=offX+(c-minC)*cs2, y=offY+(r-minR)*cs2;
+        ctx2.fillStyle=color; ctx2.fillRect(x+1,y+1,cs2-2,cs2-2);
+        ctx2.fillStyle='rgba(255,255,255,0.3)';
+        ctx2.fillRect(x+1,y+1,cs2-2,2); ctx2.fillRect(x+1,y+1,2,cs2-2);
+      }
+}
+
+// ACEモーダル
+function buildAceGrid() {
+  const grid=document.getElementById('aceGrid'); grid.innerHTML='';
+  PKEYS.forEach(k=>{
+    const btn=document.createElement('button'); btn.className='ace-btn';
+    const cv=document.createElement('canvas'); cv.width=50; cv.height=32;
+    drawMiniPiece(cv,k); btn.appendChild(cv);
+    btn.onclick=()=>{closeAceModal();saveSnapshot();consumeStock(1);spawnPiece(k);};
+    grid.appendChild(btn);
+  });
+}
+function openAceModal()  { buildAceGrid(); document.getElementById('aceModal').classList.add('show'); document.getElementById('aceBackdrop').classList.add('show'); }
+function closeAceModal() { document.getElementById('aceModal').classList.remove('show'); document.getElementById('aceBackdrop').classList.remove('show'); }
+
+// ============================================================
+//  PIECE SELECTION（居酒屋）
+// ============================================================
+function saveSnapshot() {
+  boardSnapshot = {
+    board:        board.map(row => [...row]),
+    izaLines,
+    foodStock,
+    drinkStock,
+    excludeCount,
+  };
+}
+
+function undoLastPiece() {
+  if (!boardSnapshot || gameMode !== 'izakaya') return;
+  if (phase === 'placing') { clearTimer(); }
+  board        = boardSnapshot.board;
+  izaLines     = boardSnapshot.izaLines;
+  foodStock    = boardSnapshot.foodStock;
+  drinkStock   = boardSnapshot.drinkStock;
+  excludeCount = boardSnapshot.excludeCount;
+  boardSnapshot = null;
+  piece = null;
+  phase = 'idle';
+  clearBtnHighlight();
+  render();
+  updateUI();
+  showMsg('↩ 1手戻した', '');
+}
+
+function selectPiece(type) {
+  if (phase!=='idle'||total()<=0) return;
+  if (type==='JOKER') { saveSnapshot(); consumeStock(1); showMsg('🃏 ジョーカー！','配置不可 — このターンはパス'); return; }
+  if (type==='ACE')   { openAceModal(); return; }
+  saveSnapshot();
+  consumeStock(1);
+  spawnPiece(type);
+}
+
+// ============================================================
+//  MESSAGE
+// ============================================================
+let msgTO=null;
+function showMsg(text, sub) {
+  document.getElementById('msgText').textContent=text;
+  document.getElementById('msgWho').textContent=sub||'';
+  const ov=document.getElementById('msgOverlay');
+  ov.classList.remove('show'); void ov.offsetWidth; ov.classList.add('show');
+  if (msgTO) clearTimeout(msgTO);
+  msgTO=setTimeout(()=>ov.classList.remove('show'),1800);
+}
+
+// ============================================================
+//  CONFETTI
+// ============================================================
+function launchConfetti() {
+  const colors=['#FFD700','#FF6B35','#00CF00','#00CFCF','#b366ff','#ff5555','#f0a030','#38bdf8'];
+  for (let i=0;i<80;i++) {
+    const el=document.createElement('div');
+    el.className='confetti-piece';
+    el.style.cssText=`left:${Math.random()*100}vw;top:-12px;
+      width:${7+Math.random()*8}px;height:${7+Math.random()*8}px;
+      background:${colors[Math.floor(Math.random()*colors.length)]};
+      border-radius:${Math.random()>.5?'50%':'2px'};
+      animation-duration:${1.6+Math.random()*2}s;
+      animation-delay:${Math.random()*0.5}s;`;
+    document.body.appendChild(el);
+    setTimeout(()=>el.remove(),4500);
+  }
+}
+
+// ============================================================
+//  TOUCH CONTROLS
+// ============================================================
+function setupTouchControls() {
+  let repTO=null,repIV=null;
+  function startRepeat(fn) { fn(); repTO=setTimeout(()=>{repIV=setInterval(fn,75);},200); }
+  function stopRepeat()    { if(repTO){clearTimeout(repTO);repTO=null;} if(repIV){clearInterval(repIV);repIV=null;} }
+
+  function bind(id,fn,repeat) {
+    const btn=document.getElementById(id);
+    btn.addEventListener('touchstart',e=>{e.preventDefault();btn.classList.add('pressed');if(repeat)startRepeat(fn);else fn();},{passive:false});
+    btn.addEventListener('touchend',  e=>{e.preventDefault();btn.classList.remove('pressed');if(repeat)stopRepeat();},{passive:false});
+    btn.addEventListener('touchcancel',e=>{e.preventDefault();btn.classList.remove('pressed');if(repeat)stopRepeat();},{passive:false});
+    btn.addEventListener('mousedown',()=>{if(repeat)startRepeat(fn);else fn();});
+    btn.addEventListener('mouseup',  ()=>{if(repeat)stopRepeat();});
+    btn.addEventListener('mouseleave',()=>{if(repeat)stopRepeat();});
+  }
+  bind('tcLeft',  ()=>movePiece(-1,0),true);
+  bind('tcRight', ()=>movePiece(1, 0),true);
+  bind('tcRotate',()=>rotatePiece(),  false);
+  bind('tcSoft',  ()=>softDrop(),     true);
+  bind('tcHard',  ()=>hardDrop(),     false);
+}
+
+// キャンバスタップ→回転
+canvas.addEventListener('click',()=>{if(phase==='placing')rotatePiece();});
+
+// キャンバス長押し（居酒屋モード：1手戻し）
+let longPressTO = null;
+canvas.addEventListener('touchstart', e => {
+  if (gameMode !== 'izakaya' || !boardSnapshot) return;
+  const startX = e.touches[0].clientX, startY = e.touches[0].clientY;
+  longPressTO = setTimeout(() => {
+    longPressTO = null;
+    if (navigator.vibrate) navigator.vibrate(60);
+    undoLastPiece();
+  }, 2000);
+  const cancelLP = ev => {
+    if (!longPressTO) return;
+    if (ev.type === 'touchmove') {
+      const dx = ev.touches[0].clientX - startX, dy = ev.touches[0].clientY - startY;
+      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return; // 小移動は無視
+    }
+    clearTimeout(longPressTO); longPressTO = null;
+  };
+  canvas.addEventListener('touchmove',  cancelLP, {once:false, passive:true});
+  canvas.addEventListener('touchend',   () => { if(longPressTO){clearTimeout(longPressTO);longPressTO=null;} }, {once:true});
+  canvas.addEventListener('touchcancel',() => { if(longPressTO){clearTimeout(longPressTO);longPressTO=null;} }, {once:true});
+}, {passive:true});
+
+// キャンバススワイプ
+let txS=0,tyS=0;
+canvas.addEventListener('touchstart',e=>{txS=e.touches[0].clientX;tyS=e.touches[0].clientY;e.preventDefault();},{passive:false});
+canvas.addEventListener('touchend',e=>{
+  if(phase!=='placing')return;
+  const dx=e.changedTouches[0].clientX-txS, dy=e.changedTouches[0].clientY-tyS;
+  if(Math.abs(dx)>30&&Math.abs(dx)>Math.abs(dy)) movePiece(dx>0?1:-1,0);
+  else if(dy<-30) rotatePiece();
+  else if(dy>30)  hardDrop();
+  else            rotatePiece();
+  e.preventDefault();
+},{passive:false});
+
+// キーボード
+document.addEventListener('keydown',e=>{
+  if(phase!=='placing')return;
+  switch(e.key){
+    case'ArrowLeft': e.preventDefault();movePiece(-1,0);break;
+    case'ArrowRight':e.preventDefault();movePiece(1, 0);break;
+    case'ArrowUp':   e.preventDefault();rotatePiece();  break;
+    case'ArrowDown': e.preventDefault();softDrop();     break;
+    case' ':         e.preventDefault();hardDrop();     break;
+  }
+});
+
+// ============================================================
+//  START
+// ============================================================
+setupTouchControls();
+initNormalGame();
+</script>
+</body>
+</html>
